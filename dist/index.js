@@ -2115,6 +2115,169 @@ async function $e918c11cf6e47267$export$a4f3373b6ba73de3(context, quiz) {
 }
 
 
+const $22453901e0de015a$var$GRID_SELECTOR = "lia-spreadsheet-grid";
+const $22453901e0de015a$var$authoredWorkbooks = new WeakMap();
+const $22453901e0de015a$var$observedApis = new WeakSet();
+function $22453901e0de015a$var$cloneConfig(value) {
+    if (Array.isArray(value)) return value.map($22453901e0de015a$var$cloneConfig);
+    if (value && Object.getPrototypeOf(value) === Object.prototype) return Object.fromEntries(Object.entries(value).map(([key, entry])=>[
+            key,
+            $22453901e0de015a$var$cloneConfig(entry)
+        ]));
+    return value;
+}
+function $22453901e0de015a$var$observeMount() {
+    const api = window.LiaSpreadsheet;
+    if (!api || $22453901e0de015a$var$observedApis.has(api)) return;
+    $22453901e0de015a$var$observedApis.add(api);
+    const mount = api.mount;
+    api.mount = function(id, createOptions) {
+        let authored;
+        mount.call(this, id, ()=>{
+            const options = createOptions();
+            const configured = options.worksheets ?? [
+                {
+                    minDimensions: [
+                        5,
+                        5
+                    ]
+                }
+            ];
+            if (!Array.isArray(configured) || options.sequence == null && !configured.some((sheet)=>sheet?.answers !== undefined)) return options;
+            const worksheets = configured.slice();
+            const map = worksheets.map.bind(worksheets);
+            const style = $22453901e0de015a$var$cloneConfig(options.style);
+            // SpreadSheet maps prepareCellExercise over this array before it reads
+            // IndexedDB. Capture those prepared sheets before either runtime edits them.
+            worksheets.map = (prepare, receiver)=>{
+                const prepared = map(prepare, receiver);
+                authored = {
+                    style: style,
+                    sheets: prepared.map((config)=>({
+                            config: config,
+                            snapshot: $22453901e0de015a$var$cloneConfig(config),
+                            columns: config.columns?.slice()
+                        }))
+                };
+                return prepared;
+            };
+            return {
+                ...options,
+                worksheets: worksheets
+            };
+        });
+        const grid = document.getElementById(id);
+        if (authored && grid?.matches($22453901e0de015a$var$GRID_SELECTOR)) $22453901e0de015a$var$authoredWorkbooks.set(grid, authored);
+    };
+}
+function $22453901e0de015a$export$dc58d29f151734f8() {
+    $22453901e0de015a$var$observeMount();
+    window.addEventListener("lia-spreadsheet-ready", $22453901e0de015a$var$observeMount);
+}
+function $22453901e0de015a$var$gridForQuiz(quiz, explicitId) {
+    if (!quiz.classList.contains("lia-quiz-generic")) return undefined;
+    if (explicitId !== undefined) {
+        const scope = quiz.closest("main.lia-slide__content");
+        const matches = Array.from(scope?.querySelectorAll($22453901e0de015a$var$GRID_SELECTOR) ?? []).filter((grid)=>grid.id === explicitId);
+        if (matches.length === 1) return matches[0];
+        throw new Error("Die Arbeitsmappe f\xfcr dieses Spreadsheet-Quiz ist auf der Folie nicht eindeutig verf\xfcgbar.");
+    }
+    const answers = quiz.querySelector(".lia-quiz__answers");
+    const labelId = answers?.getAttribute("aria-labelledby");
+    const label = labelId ? quiz.ownerDocument.getElementById(labelId) : null;
+    // SpreadSheet's quiz macro emits the workbook followed by the empty
+    // paragraph that labels LiaScript's Generic quiz.
+    if (!label || label.textContent?.trim() || label.nextElementSibling !== quiz.parentElement) return undefined;
+    const mount = label.previousElementSibling;
+    const grid = mount?.querySelector(`:scope > ${$22453901e0de015a$var$GRID_SELECTOR}`);
+    if (grid && mount?.id === `${grid.id}_mount` && (grid.quizSequence || grid.quizExercises?.length)) return grid;
+    return undefined;
+}
+function $22453901e0de015a$export$35a2bcc3567b8690(quiz, button) {
+    const root = button.getRootNode();
+    const id = root instanceof ShadowRoot ? root.host.dataset.liaResetterSpreadsheet : undefined;
+    const explicitId = id === undefined ? undefined : `spreadsheet_${id}`;
+    const grid = $22453901e0de015a$var$gridForQuiz(quiz, explicitId);
+    if (!grid) return undefined;
+    const authored = $22453901e0de015a$var$authoredWorkbooks.get(grid);
+    const runtime = window.jspreadsheet;
+    if (!authored || !grid.spreadsheet || typeof runtime !== "function" || typeof runtime.destroy !== "function" || !runtime.spreadsheet.includes(grid.spreadsheet)) throw new Error("Die Arbeitsmappe f\xfcr dieses Spreadsheet-Quiz ist noch nicht zum Zur\xfccksetzen bereit.");
+    return {
+        grid: grid,
+        authored: authored,
+        runtime: runtime,
+        explicitId: explicitId
+    };
+}
+function $22453901e0de015a$var$restoreProperties(target, snapshot) {
+    for (const key of Object.keys(target))delete target[key];
+    Object.assign(target, $22453901e0de015a$var$cloneConfig(snapshot));
+}
+function $22453901e0de015a$var$resetWorksheet({ config: config, snapshot: snapshot, columns: columns }) {
+    const exercise = config.liaCellExercise;
+    $22453901e0de015a$var$restoreProperties(config, snapshot);
+    // Keep the template's grading and persistence identities attached to the
+    // original worksheet and column definitions.
+    if (exercise) config.liaCellExercise = exercise;
+    const originalColumns = snapshot.columns;
+    if (columns && originalColumns) config.columns = columns.map((column, index)=>{
+        const original = originalColumns[index];
+        if (column && original) $22453901e0de015a$var$restoreProperties(column, original);
+        return column;
+    });
+    return config;
+}
+function $22453901e0de015a$var$rebuildWorkbook(grid, runtime, config) {
+    const onEvent = config.onevent;
+    return new Promise((resolve, reject)=>{
+        const timeout = window.setTimeout(()=>{
+            reject(new Error("Die Arbeitsmappe des Spreadsheet-Quiz wurde nicht rechtzeitig geladen."));
+        }, 5000);
+        const fail = (error)=>{
+            window.clearTimeout(timeout);
+            reject(error);
+        };
+        try {
+            Promise.resolve(runtime(grid, {
+                ...config,
+                onevent (...args) {
+                    const result = onEvent.apply(this, args);
+                    const workbook = grid.spreadsheet;
+                    if (args[0] === "onload" && workbook && args[1] === workbook) {
+                        workbook.config.onevent = onEvent;
+                        window.clearTimeout(timeout);
+                        resolve(workbook);
+                    }
+                    return result;
+                }
+            })).catch(fail);
+        } catch (error) {
+            fail(error);
+        }
+    });
+}
+async function $22453901e0de015a$export$a6592bc546bd6265({ grid: grid, authored: authored, runtime: runtime, explicitId: explicitId }, quiz) {
+    const workbook = grid.spreadsheet;
+    if (!workbook || $22453901e0de015a$var$gridForQuiz(quiz, explicitId) !== grid) throw new Error("Die Arbeitsmappe des Spreadsheet-Quiz wurde nach dem Reset nicht wiedergefunden.");
+    const config = workbook.config;
+    grid.releaseWorksheet();
+    grid.clearQuizFeedback();
+    grid.persistence?.disconnect();
+    runtime.destroy(grid);
+    // jSuites reuses an existing tabs controller even after its DOM was removed.
+    delete grid.tabs;
+    const replacement = await $22453901e0de015a$var$rebuildWorkbook(grid, runtime, {
+        ...config,
+        ...authored.style === undefined ? {} : {
+            style: $22453901e0de015a$var$cloneConfig(authored.style)
+        },
+        worksheets: authored.sheets.map($22453901e0de015a$var$resetWorksheet)
+    });
+    if (replacement === workbook || replacement.element !== grid) throw new Error("Die Arbeitsmappe des Spreadsheet-Quiz konnte nicht neu aufgebaut werden.");
+    grid.persistence?.onEvent("onafterchanges", replacement);
+}
+
+
 function $e8fdc675c2832d65$var$isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -4596,6 +4759,7 @@ let $d415641d0cfd8c85$var$operationQueue = Promise.resolve();
 // data-spec inactive until the external BODY anchor exists. If this bundle is
 // evaluated first, the accessor additionally protects other call sites.
 (0, $2398ed6574b0de49$export$6d7821f0b1e45314)();
+(0, $22453901e0de015a$export$dc58d29f151734f8)();
 function $d415641d0cfd8c85$var$directChildByClass(parent, className) {
     return Array.from(parent.children).find((child)=>child instanceof HTMLElement && child.classList.contains(className));
 }
@@ -4974,6 +5138,7 @@ async function $d415641d0cfd8c85$var$performReset(button) {
     const orthographyContext = (0, $40737b7af5fc30de$export$ddfd56e8b3ecba99)(quiz, scope);
     const matheContext = (0, $432c4e666928c735$export$c38681f72a18b03a)(quiz, scope);
     const markerContext = (0, $e918c11cf6e47267$export$c631648e521aca14)(quiz, scope);
+    const spreadsheetContext = (0, $22453901e0de015a$export$35a2bcc3567b8690)(quiz, button);
     const coordinateResetId = button.dataset.liaResetterAnchor;
     const coordinateMacroState = coordinateResetId ? $d415641d0cfd8c85$var$coordinateMacroStateByResetId.get(coordinateResetId) : undefined;
     const coordinateContext = (0, $b12f2aed45a388f4$export$f3ea75d78bf3c9ee)(quiz, scope, coordinateMacroState);
@@ -5038,7 +5203,8 @@ async function $d415641d0cfd8c85$var$performReset(button) {
         if (matheContext) await (0, $432c4e666928c735$export$8722bc822261fd2a)(matheContext, currentQuiz);
         if (markerContext) await (0, $e918c11cf6e47267$export$a4f3373b6ba73de3)(markerContext, currentQuiz);
         if (coordinateContext) await (0, $b12f2aed45a388f4$export$f53984a5903c9a74)(coordinateContext, currentQuiz);
-        if (orthographyContext || matheContext || markerContext || coordinateContext) {
+        if (spreadsheetContext) await (0, $22453901e0de015a$export$a6592bc546bd6265)(spreadsheetContext, currentQuiz);
+        if (orthographyContext || matheContext || markerContext || coordinateContext || spreadsheetContext) {
             const afterExternalReset = await (0, $3c7ccc4e179fe4df$export$5c430295cfe49786)(sectionId);
             if (!(0, $324cd378b98fe1c3$export$ce3c89b0eeab4b7a)(before, afterExternalReset, quizId, expected.element)) throw new Error("Die Synchronisierung des externen Quizzustands hat den LiaScript-Core ver\xe4ndert.");
         }
@@ -5096,7 +5262,8 @@ async function $d415641d0cfd8c85$var$performReset(button) {
     if (matheContext) await (0, $432c4e666928c735$export$8722bc822261fd2a)(matheContext, releasedQuiz);
     if (markerContext) await (0, $e918c11cf6e47267$export$a4f3373b6ba73de3)(markerContext, releasedQuiz);
     if (coordinateContext) await (0, $b12f2aed45a388f4$export$f53984a5903c9a74)(coordinateContext, releasedQuiz);
-    if (orthographyContext || matheContext || markerContext || coordinateContext) {
+    if (spreadsheetContext) await (0, $22453901e0de015a$export$a6592bc546bd6265)(spreadsheetContext, releasedQuiz);
+    if (orthographyContext || matheContext || markerContext || coordinateContext || spreadsheetContext) {
         const afterExternalReset = await (0, $3c7ccc4e179fe4df$export$5c430295cfe49786)(sectionId);
         if (!(0, $324cd378b98fe1c3$export$ce3c89b0eeab4b7a)(before, afterExternalReset, quizId, expected.element)) throw new Error("Die Synchronisierung des externen Quizzustands hat den LiaScript-Core ver\xe4ndert.");
     }

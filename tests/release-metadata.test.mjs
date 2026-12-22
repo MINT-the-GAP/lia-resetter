@@ -27,9 +27,9 @@ test("publishes consistent MINT-the-GAP repository and import metadata", () => {
     packageJson.repository.url,
     "git+https://github.com/MINT-the-GAP/lia-resetter.git",
   );
-  assert.match(
-    readme,
-    /^repository: https:\/\/github\.com\/MINT-the-GAP\/lia-resetter$/m,
+  assert.equal(
+    packageJson.homepage,
+    "https://github.com/MINT-the-GAP/lia-resetter#readme",
   );
   assert.match(readme, /MINT-the-GAP\/lia-resetter\/main\/README\.md/);
   assert.doesNotMatch(

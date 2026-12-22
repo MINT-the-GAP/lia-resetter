@@ -4,7 +4,7 @@ version: 1.0.0
 language: de
 narrator: Deutsch Female
 edit: true
-comment: Starter-Template mit nativen, Kachel-, Orthographie-, Mathematik-, Marker- und Koordinatenquizzen samt Einzelreset.
+comment: Starter-Template mit nativen, Kachel-, Orthographie-, Mathematik-, Marker-, Koordinaten- und Spreadsheet-Quizzen samt Einzelreset.
 
 
 script: ./dist/index.js
@@ -15,10 +15,12 @@ import: https://raw.githubusercontent.com/MINT-the-GAP/lia-Mathe/main/README.md
 import: https://raw.githubusercontent.com/MINT-the-GAP/lia-marker/main/README.md
 import: https://cdn.jsdelivr.net/gh/LiaTemplates/JSXGraph@main/README.md
 import: https://raw.githubusercontent.com/MINT-the-GAP/lia-coordinate/Proposal/README.md
+import: https://raw.githubusercontent.com/LiaTemplates/SpreadSheet/aa1a67816959746d50e3b0309631aea09ae1d050/README.md
 
 import: https://raw.githubusercontent.com/MINT-the-GAP/lia-DynFlex/refs/heads/main/README.md
 
 @resetter: <lia-resetter-host data-lia-resetter></lia-resetter-host>
+@resetter.spreadsheet: <lia-resetter-host data-lia-resetter data-lia-resetter-spreadsheet="@0"></lia-resetter-host>
 
 @ResetterRekonstruktion: @ResetterRekonstruktion_(@uid,`@0`)
 @ResetterReconstruction: @ResetterRekonstruktion_(@uid,`@0`)
@@ -113,9 +115,11 @@ Die folgenden Beispiele zeigen grundlegende native LiaScript-Quiztypen, die
 drei Kachelvarianten von `lia-kachel` und die drei Quizformen von
 `lia-orthography`, alle vier öffentlichen Quizmakros von `lia-Mathe`,
 beide grundlegenden Varianten des `lia-marker`-Textmarkerquiz sowie alle
-sieben Quizfamilien von `lia-coordinate` im Branch `Proposal`.
-Die Quizsyntax selbst bleibt unverändert; das unmittelbar folgende
-`@resetter` ergänzt jeweils den vollständigen Einzelreset.
+sieben Quizfamilien von `lia-coordinate` im Branch `Proposal`. Dazu kommen
+Zahlenfolgen und Zelllösungen aus `LiaTemplates/SpreadSheet`.
+`@resetter` ergänzt den Einzelreset direkt hinter dem Quiz. Bei einer
+benannten Spreadsheet-Arbeitsmappe verknüpft `@resetter.spreadsheet(name)`
+den Reset mit der angegebenen Arbeitsmappe.
 
 Der Makroaufruf erzeugt dafür einen eigenen Sidecar-Host direkt nach dem Quiz.
 Nur dessen Shadow DOM enthält den Reset-Button; insbesondere wird kein
@@ -251,6 +255,7 @@ ist nicht automatisch Bestandteil von `dist/index.js`.
 | Umfang eines Polygons | `@UmfangQuiz(...)` (`Proposal`) |
 | Fläche eines Polygons | `@FlaecheQuiz(...)` (`Proposal`) |
 | Geometrische Konstruktion | `@KonstruktionQuiz(...)` (`Proposal`) |
+| Spreadsheet | `@spreadsheet.quiz` mit `sequence` oder `answers` |
 
 Die Kachelvarianten verwenden natives LiaScript-Drag-and-drop, ergänzt um
 Darstellung, Touch-Unterstützung und die beiden Kachelfolge-Auswertungen.
@@ -607,14 +612,64 @@ $4$, dem folgenden Innenwinkel von $90°$ und der folgenden Seite der Länge $3$
 @resetter
 
 
+## 25. Spreadsheet-Quiz mit Zahlenfolge
+
+Trage 2, 4 und 8 in drei benachbarte Zellen einer Zeile oder Spalte ein.
+Der Reset stellt die vorgegebenen Zellen sowie den ursprünglichen Aufbau
+der Arbeitsmappe wieder her.
+
+```json @spreadsheet.quiz
+{
+  "sequence": [2, 4, 8],
+  "worksheets": [{ "minDimensions": [5, 4] }]
+}
+```
+
+@resetter
+
+## 26. Spreadsheet-Quiz mit Zelllösungen
+
+Ergänze in B1 und B2 jeweils das Doppelte des Wertes aus Spalte A.
+Der Reset entfernt Eingaben und farbliche Rückmeldungen. Die vorgegebenen
+Zellen behalten ihren ursprünglichen Inhalt und Schreibschutz.
+
+```json @spreadsheet.quiz.table(resetter_doubling)
+{
+  "worksheets": [{
+    "data": [[2, ""], [5, ""]],
+    "readOnly": ["A1:A2"],
+    "answers": { "B1:B2": [[4], [10]] }
+  }]
+}
+```
+
+<!-- data-show-partial-solution data-solution-button="2" -->
+[[!]]
+[[?]] Multipliziere jeden Ausgangswert mit 2.
+@spreadsheet.quiz.check(resetter_doubling)
+***
+
+In B1 gehört 4 und in B2 gehört 10.
+
+***
+
+@resetter.spreadsheet(resetter_doubling)
+
 ## Verwendung
 
 Unter jedes native LiaScript-, Kachel-, Orthographie-, Mathematik-, Marker-
-oder Koordinatenquiz kommt genau eine eigene Zeile:
+oder Koordinatenquiz kommt genau eine eigene Zeile. Für `@spreadsheet.quiz`
+steht dieselbe Zeile direkt hinter dem Codeblock:
 
 ```text
 @resetter
 ```
+
+Für ein benanntes Spreadsheet-Quiz verwende nach dem vollständigen Quiz
+`@resetter.spreadsheet(name)`. Dabei ist `name` der Parameter aus
+`@spreadsheet.quiz.table(name)` und `@spreadsheet.quiz.check(name)`. Der Reset
+stellt die Arbeitsmappe auf ihre Vorgaben zurück und speichert diesen Stand,
+wenn die lokale Speicherung des Templates aktiv ist.
 
 Eine resetbare Funktionsrekonstruktion verwendet den eindeutigen Resetter-Namen
 und unmittelbar danach denselben Sidecar:
@@ -658,8 +713,10 @@ import: https://raw.githubusercontent.com/MINT-the-GAP/lia-Mathe/main/README.md
 import: https://raw.githubusercontent.com/MINT-the-GAP/lia-marker/main/README.md
 import: https://cdn.jsdelivr.net/gh/LiaTemplates/JSXGraph@main/README.md
 import: https://raw.githubusercontent.com/MINT-the-GAP/lia-coordinate/Proposal/README.md
+import: https://raw.githubusercontent.com/LiaTemplates/SpreadSheet/aa1a67816959746d50e3b0309631aea09ae1d050/README.md
 
 @resetter: <lia-resetter-host data-lia-resetter></lia-resetter-host>
+@resetter.spreadsheet: <lia-resetter-host data-lia-resetter data-lia-resetter-spreadsheet="@0"></lia-resetter-host>
 
 @ResetterRekonstruktion: @ResetterRekonstruktion_(@uid,`@0`)
 @ResetterReconstruction: @ResetterRekonstruktion_(@uid,`@0`)

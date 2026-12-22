@@ -43,6 +43,11 @@ import {
   resetMarkerContext,
 } from "./marker";
 import {
+  captureSpreadsheetContext,
+  installSpreadsheetInterop,
+  resetSpreadsheetContext,
+} from "./spreadsheet";
+import {
   captureCoordinateContext,
   captureCoordinateMacroStateForQuiz,
   resetCoordinateContext,
@@ -96,6 +101,7 @@ let operationQueue: Promise<void> = Promise.resolve();
 // data-spec inactive until the external BODY anchor exists. If this bundle is
 // evaluated first, the accessor additionally protects other call sites.
 installCoordinateReconstructionPrelude();
+installSpreadsheetInterop();
 
 function directChildByClass(parent: Element, className: string): HTMLElement | undefined {
   return Array.from(parent.children).find(
@@ -608,6 +614,7 @@ async function performReset(button: HTMLInputElement): Promise<void> {
   const orthographyContext = captureOrthographyContext(quiz, scope);
   const matheContext = captureMatheContext(quiz, scope);
   const markerContext = captureMarkerContext(quiz, scope);
+  const spreadsheetContext = captureSpreadsheetContext(quiz, button);
   const coordinateResetId = button.dataset.liaResetterAnchor;
   const coordinateMacroState = coordinateResetId
     ? coordinateMacroStateByResetId.get(coordinateResetId)
@@ -722,11 +729,15 @@ async function performReset(button: HTMLInputElement): Promise<void> {
     if (coordinateContext) {
       await resetCoordinateContext(coordinateContext, currentQuiz);
     }
+    if (spreadsheetContext) {
+      await resetSpreadsheetContext(spreadsheetContext, currentQuiz);
+    }
     if (
       orthographyContext ||
       matheContext ||
       markerContext ||
-      coordinateContext
+      coordinateContext ||
+      spreadsheetContext
     ) {
       const afterExternalReset = await captureQuizVector(sectionId);
       if (
@@ -877,11 +888,15 @@ async function performReset(button: HTMLInputElement): Promise<void> {
   if (coordinateContext) {
     await resetCoordinateContext(coordinateContext, releasedQuiz);
   }
+  if (spreadsheetContext) {
+    await resetSpreadsheetContext(spreadsheetContext, releasedQuiz);
+  }
   if (
     orthographyContext ||
     matheContext ||
     markerContext ||
-    coordinateContext
+    coordinateContext ||
+    spreadsheetContext
   ) {
     const afterExternalReset = await captureQuizVector(sectionId);
     if (
